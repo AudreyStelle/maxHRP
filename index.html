@@ -1,0 +1,335 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Max HRP!</title>
+<meta name="theme-color" content="#1f3b2d">
+<!-- Home-screen app icon + full-screen mode -->
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icons/icon-180.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Max HRP!">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>💪</text></svg>">
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<style>
+  :root {
+    --bg: #f3f1ea; --card: #fff; --ink: #1b1f1c; --muted: #6b716c;
+    --accent: #1f3b2d; --accent-2: #c9a227; --line: #e3e0d6; --err: #b3261e;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--bg); color: var(--ink);
+    font: 16px/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  }
+  main { max-width: 520px; margin: 0 auto; padding: 16px 14px 48px; }
+  header { display: flex; align-items: baseline; justify-content: space-between; margin-bottom: 12px; }
+  h1 { font-size: 22px; margin: 0; letter-spacing: .5px; }
+  .date { color: var(--muted); font-size: 14px; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 16px; margin-bottom: 14px; }
+  .challenge { background: var(--accent); color: #fff; border: none; }
+  .challenge .label { font-size: 12px; text-transform: uppercase; letter-spacing: 1.5px; color: var(--accent-2); font-weight: 700; }
+  .challenge h2 { margin: 4px 0 6px; font-size: 22px; }
+  .challenge p { margin: 0; opacity: .9; font-size: 15px; }
+  label { display: block; font-size: 13px; font-weight: 600; color: var(--muted); margin-bottom: 4px; }
+  input {
+    width: 100%; font-size: 18px; padding: 12px; border: 1px solid var(--line);
+    border-radius: 10px; background: #fafaf7; margin-bottom: 12px;
+  }
+  input:focus { outline: 2px solid var(--accent); border-color: transparent; }
+  button.primary {
+    width: 100%; font-size: 18px; font-weight: 700; padding: 14px; border: none;
+    border-radius: 10px; background: var(--accent); color: #fff; cursor: pointer;
+  }
+  button.primary:disabled { opacity: .6; }
+  .msg { font-size: 14px; margin-top: 10px; min-height: 1em; }
+  .msg.err { color: var(--err); }
+  .tabs { display: flex; gap: 6px; margin-bottom: 10px; }
+  .tabs button {
+    flex: 1; padding: 10px; font-size: 15px; font-weight: 600; border-radius: 10px;
+    border: 1px solid var(--line); background: var(--card); color: var(--ink); cursor: pointer;
+  }
+  .tabs button.on { background: var(--ink); color: #fff; border-color: var(--ink); }
+  ol { list-style: none; margin: 0; padding: 0; }
+  li { display: flex; align-items: center; gap: 10px; padding: 10px 2px; border-bottom: 1px solid var(--line); }
+  li:last-child { border-bottom: none; }
+  .rank { width: 28px; text-align: center; font-weight: 700; color: var(--muted); }
+  .rank.top { font-size: 20px; }
+  .who { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .who.me { font-weight: 700; }
+  .streak { font-size: 13px; color: var(--muted); margin-left: 6px; }
+  .num { font-weight: 700; font-variant-numeric: tabular-nums; font-size: 18px; }
+  .empty { color: var(--muted); text-align: center; padding: 18px 0; }
+  .foot { text-align: center; font-size: 13px; color: var(--muted); }
+  .foot button { background: none; border: none; color: var(--accent); font-weight: 600; font-size: 13px; cursor: pointer; }
+  .banner { background: #fff4d6; border: 1px solid #e8cf7a; border-radius: 10px; padding: 12px; margin-bottom: 14px; font-size: 14px; }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>💪 Max HRP!</h1>
+    <span class="date" id="date"></span>
+  </header>
+
+  <div id="setupBanner" class="banner" hidden>
+    Setup isn't finished yet: paste your Supabase URL and key into the
+    <b>SETTINGS</b> section near the bottom of <code>index.html</code>.
+  </div>
+
+  <section class="card challenge">
+    <div class="label">Today's challenge</div>
+    <h2 id="chTitle"></h2>
+    <p id="chHow"></p>
+  </section>
+
+  <section class="card">
+    <form id="form" autocomplete="off">
+      <label for="name">Your name</label>
+      <input id="name" maxlength="40" placeholder="First Last" required>
+      <label for="count">Pushups today</label>
+      <input id="count" type="number" inputmode="numeric" min="1" max="2000" placeholder="0" required>
+      <button class="primary" id="submit" type="submit">Post my score</button>
+      <div class="msg" id="msg"></div>
+    </form>
+  </section>
+
+  <div class="tabs">
+    <button id="tabToday" class="on" type="button">Today</button>
+    <button id="tabWeek" type="button">This week</button>
+  </div>
+
+  <section class="card">
+    <ol id="board"><li class="empty">Loading…</li></ol>
+  </section>
+
+  <p class="foot">
+    <span id="footNote"></span><br>
+    <button id="refresh" type="button">↻ Refresh</button>
+  </p>
+</main>
+
+<script>
+/* =====================================================================
+   SETTINGS: the only part you normally need to edit
+   ===================================================================== */
+
+// From Supabase: Project Settings > API (or "Connect"). Paste between the quotes.
+const SUPABASE_URL = "https://dcfowcccbfkshgvbriff.supabase.co";
+const SUPABASE_KEY = "sb_publishable_nxIaK954W1CRAZM0fWHEgg_g4Lf24EV";
+
+// Daily challenges. The app shows the next one each day, then loops.
+// Add, remove or reorder freely; keep the same format.
+const CHALLENGES = [
+  { title: "Max in 2 minutes",        how: "APFT-style. As many good-form pushups as you can in 2:00. Enter your total." },
+  { title: "10 × 10",                 how: "10 sets of 10 with 30 sec rest. Enter total reps completed (max 100)." },
+  { title: "Diamond pushups",         how: "Hands together under your chest. Max reps in one set." },
+  { title: "Wide-grip pushups",       how: "Hands wider than shoulders. Max reps in one set." },
+  { title: "Pyramid",                 how: "1, 2, 3 … up to 10, then back down to 1. Enter total reps done (full pyramid = 100)." },
+  { title: "Ladder 15 → 1",           how: "15 pushups, rest, 14, rest, 13 … all the way down to 1. Enter total reps done (full ladder = 120)." },
+  { title: "EMOM 5 minutes",          how: "Take 1/3 of your max (e.g. max 60 → 20). Do that many at the start of each minute for 5 minutes. Enter total reps." },
+  { title: "Reverse ladder 1 → 15",   how: "1 pushup, rest, 2, rest, 3 … all the way up to 15. Enter total reps done (full ladder = 120)." },
+  { title: "EMOM 10 minutes",         how: "Take 1/4 of your max. Do that many at the start of each minute for 10 minutes. Enter total reps." },
+  { title: "Every 2 minutes",         how: "Half your max at the start of every 2 minutes, 5 rounds (10 min). Enter total reps." },
+  { title: "Death by pushups",        how: "Minute 1: 1 pushup. Minute 2: 2. Minute 3: 3… keep going until you can't finish in the minute. Enter total reps." },
+  { title: "Tabata",                  how: "20 sec max pushups, 10 sec rest, 8 rounds (4 min). Enter total reps." },
+  { title: "Ladder 10 → 1, twice",    how: "10, 9, 8 … 1, short rest, then do it again. Enter total reps (both ladders = 110)." },
+  { title: "4 × half max",            how: "4 sets of half your max with 1 min rest between. Enter total reps." },
+  { title: "Hand-release pushups",    how: "ACFT-style: lift hands off the ground at the bottom of each rep. Max in 2 minutes." },
+  { title: "Daily total",             how: "Spread them through the day. Enter every pushup you do today." },
+  { title: "Slow tempo",              how: "3 seconds down, 1 second up. Max reps in one set." },
+  { title: "Decline pushups",         how: "Feet on a chair or bed. Max reps in one set." },
+  { title: "Max in 1 minute",         how: "Sprint round. As many as you can in 60 seconds." },
+  { title: "5 × max",                 how: "5 max-effort sets with 1 min rest. Enter the total of all 5 sets." },
+  { title: "Clap pushups",            how: "Explosive: push off and clap. Max reps in one set (knees allowed, just be honest)." },
+  { title: "Century",                 how: "Get to 100 as fast as you can, any number of sets. Enter reps done (100 = finished)." },
+];
+
+// All dates use Eastern time so everyone's "today" matches.
+const TIME_ZONE = "America/New_York";
+
+/* ===================================================================== */
+
+const $ = (id) => document.getElementById(id);
+const configured = !SUPABASE_URL.startsWith("PASTE") && !SUPABASE_KEY.startsWith("PASTE");
+const db = configured ? supabase.createClient(SUPABASE_URL, SUPABASE_KEY) : null;
+
+// ---- date helpers (dates are "YYYY-MM-DD" strings) ----
+function todayStr() {
+  return new Intl.DateTimeFormat("en-CA", {
+    timeZone: TIME_ZONE, year: "numeric", month: "2-digit", day: "2-digit",
+  }).format(new Date());
+}
+function addDays(s, n) {
+  const d = new Date(s + "T12:00:00Z");
+  d.setUTCDate(d.getUTCDate() + n);
+  return d.toISOString().slice(0, 10);
+}
+function dayNumber(s) { return Math.round(Date.parse(s + "T00:00:00Z") / 86400000); }
+function weekStart(s) { // Monday
+  const dow = new Date(s + "T12:00:00Z").getUTCDay();
+  return addDays(s, -((dow + 6) % 7));
+}
+function prettyDate(s) {
+  return new Date(s + "T12:00:00Z").toLocaleDateString(undefined, {
+    weekday: "short", month: "short", day: "numeric", timeZone: "UTC",
+  });
+}
+
+let TODAY = todayStr();
+let view = "today";
+let people = new Map(); // key: lowercase name -> { name, days: Map(day -> best) }
+
+function key(name) { return name.trim().replace(/\s+/g, " ").toLowerCase(); }
+
+function showChallenge() {
+  const c = CHALLENGES[((dayNumber(TODAY) % CHALLENGES.length) + CHALLENGES.length) % CHALLENGES.length];
+  $("chTitle").textContent = c.title;
+  $("chHow").textContent = c.how;
+  $("date").textContent = prettyDate(TODAY);
+}
+
+// Supabase returns at most 1000 rows per request, so fetch in pages.
+async function fetchRows(sinceDay) {
+  const all = [];
+  for (let from = 0; ; from += 1000) {
+    const { data, error } = await db.from("scores")
+      .select("name,pushups,day,created_at")
+      .gte("day", sinceDay)
+      .order("created_at", { ascending: true })
+      .range(from, from + 999);
+    if (error) throw error;
+    all.push(...data);
+    if (data.length < 1000) break;
+  }
+  return all;
+}
+
+async function load() {
+  TODAY = todayStr();
+  showChallenge();
+  if (!configured) {
+    $("setupBanner").hidden = false;
+    $("board").innerHTML = '<li class="empty">Waiting for setup…</li>';
+    return;
+  }
+  try {
+    const rows = await fetchRows(addDays(TODAY, -90));
+    people = new Map();
+    for (const r of rows) {
+      const k = key(r.name);
+      if (!people.has(k)) people.set(k, { name: r.name.trim(), days: new Map() });
+      const p = people.get(k);
+      p.name = r.name.trim(); // latest spelling wins
+      // If someone posts twice in a day, their best entry counts.
+      p.days.set(r.day, Math.max(p.days.get(r.day) || 0, r.pushups));
+    }
+    render();
+  } catch (e) {
+    console.error(e);
+    $("board").innerHTML = '<li class="empty">Couldn\'t load scores. Check your connection and tap Refresh.</li>';
+  }
+}
+
+function streak(p) {
+  // Consecutive days with a score, counting back from today
+  // (or from yesterday if they haven't posted yet today).
+  let d = p.days.has(TODAY) ? TODAY : addDays(TODAY, -1);
+  let n = 0;
+  while (p.days.has(d)) { n++; d = addDays(d, -1); }
+  return n;
+}
+
+function render() {
+  const me = key(localStorage.getItem("pushupName") || "");
+  const ws = weekStart(TODAY);
+  let list = [];
+  for (const [k, p] of people) {
+    let score = 0;
+    if (view === "today") score = p.days.get(TODAY) || 0;
+    else for (const [d, v] of p.days) if (d >= ws && d <= TODAY) score += v;
+    if (score > 0) list.push({ k, name: p.name, score, streak: streak(p) });
+  }
+  list.sort((a, b) => b.score - a.score || a.name.localeCompare(b.name));
+
+  $("footNote").textContent = view === "today"
+    ? `${list.length} ${list.length === 1 ? "person has" : "people have"} posted today`
+    : `Week of ${prettyDate(ws)} · each day's best counts`;
+
+  const board = $("board");
+  board.innerHTML = "";
+  if (!list.length) {
+    board.innerHTML = `<li class="empty">${view === "today" ? "No scores yet today. Be the first!" : "No scores yet this week."}</li>`;
+    return;
+  }
+  const medals = ["🥇", "🥈", "🥉"];
+  let prevScore = null, rank = 0;
+  list.forEach((row, i) => {
+    if (row.score !== prevScore) { rank = i + 1; prevScore = row.score; }
+    const li = document.createElement("li");
+    const r = document.createElement("span");
+    r.className = "rank" + (rank <= 3 ? " top" : "");
+    r.textContent = rank <= 3 ? medals[rank - 1] : rank;
+    const who = document.createElement("span");
+    who.className = "who" + (row.k === me ? " me" : "");
+    who.textContent = row.name; // textContent = safe, no HTML injection
+    if (row.streak >= 2) {
+      const s = document.createElement("span");
+      s.className = "streak";
+      s.textContent = `🔥${row.streak}`;
+      who.appendChild(s);
+    }
+    const num = document.createElement("span");
+    num.className = "num";
+    num.textContent = row.score;
+    li.append(r, who, num);
+    board.appendChild(li);
+  });
+}
+
+$("form").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const msg = $("msg");
+  msg.className = "msg"; msg.textContent = "";
+  if (!configured) { msg.className = "msg err"; msg.textContent = "The app isn't set up yet."; return; }
+
+  const name = $("name").value.trim().replace(/\s+/g, " ");
+  const pushups = parseInt($("count").value, 10);
+  if (!name) return;
+  if (!(pushups >= 1 && pushups <= 2000)) {
+    msg.className = "msg err"; msg.textContent = "Enter a number between 1 and 2000."; return;
+  }
+
+  $("submit").disabled = true;
+  TODAY = todayStr();
+  const { error } = await db.from("scores").insert({ name, pushups, day: TODAY });
+  $("submit").disabled = false;
+
+  if (error) {
+    console.error(error);
+    msg.className = "msg err"; msg.textContent = "Couldn't save. Try again in a moment.";
+    return;
+  }
+  localStorage.setItem("pushupName", name);
+  $("count").value = "";
+  msg.textContent = `Posted ${pushups} for ${name}. Nice work! 💪`;
+  view = "today"; setTabs();
+  load();
+});
+
+function setTabs() {
+  $("tabToday").classList.toggle("on", view === "today");
+  $("tabWeek").classList.toggle("on", view === "week");
+}
+$("tabToday").onclick = () => { view = "today"; setTabs(); render(); };
+$("tabWeek").onclick = () => { view = "week"; setTabs(); render(); };
+$("refresh").onclick = load;
+document.addEventListener("visibilitychange", () => { if (!document.hidden) load(); });
+
+$("name").value = localStorage.getItem("pushupName") || "";
+load();
+</script>
+</body>
+</html>
